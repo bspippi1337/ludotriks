@@ -50,7 +50,7 @@ public final class MainActivity extends Activity {
         feed=text("",11,MUTED);feed.setMaxLines(2);bottom.addView(feed);
     }
     void menu(){new AlertDialog.Builder(this).setTitle("LUDOTRIKS / 02").setItems(new String[]{"Continue","New solo game","New local 2-player game","Interactive training","How to play"},(d,n)->{if(n==1||n==2){new AlertDialog.Builder(this).setMessage("Start a new match? Current progress will be lost.").setPositiveButton("New match",(a,b)->{solo=n==1;reset();}).setNegativeButton("Cancel",null).show();}else if(n==3){new AlertDialog.Builder(this).setTitle("Training").setMessage("Nine interactive lessons using the actual game rules. Training replaces the current match.").setPositiveButton("Start",(a,b)->startLesson(0)).setNegativeButton("Cancel",null).show();}else if(n==4)rules();}).show();}
-    void reset(){lesson=-1;handler.removeCallbacksAndMessages(null);busy=false;game=new Game(System.nanoTime());selected=0;level=0;angle=0;magic=false;guide=true;refresh();}
+    void reset(){if(lesson>=0)getPreferences(0).edit().putBoolean("trainingSeen",true).apply();lesson=-1;handler.removeCallbacksAndMessages(null);busy=false;game=new Game(System.nanoTime());selected=0;level=0;angle=0;magic=false;guide=true;refresh();}
     void startLesson(int n){
         handler.removeCallbacksAndMessages(null);lesson=n;busy=false;solo=true;selected=0;angle=0;magic=false;eye=false;guide=true;
         game=Tutorial.setup(n);follow();refresh();
