@@ -19,12 +19,12 @@ A turn-based dungeon race across three interconnected dimensions, inspired by Lu
 - **Audit**: at 3+ heat, the next turn is capped at 2 AP and loading is forbidden. Heat resets at audit. Mana regenerates at turn start and when acquiring a new seal, capped at 4.
 - Landing on an enemy captures it: return it to reserve, erase its seals and end your AP. Friendly pieces cannot stack; enemy bases are protected.
 - A runner with all three seals escapes immediately on reaching its own exit. This also ends its AP.
-- Choose local two-player or solo versus AI. Tap a runner, use highlighted squares or action buttons, and rotate the first-person view independently of movement.
+- Choose local two-player or solo versus AI. Tap a runner, then any green numbered destination to walk its shortest legal route automatically. The number shows the AP cost; a gold star suggests progress. Purple destinations are blink moves. Use the clearly labelled Portal button when standing on a gate. Turns advance automatically when AP runs out. Toggle 3D view and rotate it independently of movement. The native layout adapts to portrait and landscape.
 
 ## Architecture
 
 ```
-core/src/       Java 8-compatible rules and tactical AI
+core/src/       Java 8-compatible rules, route planner and tactical AI
 core/test/      JVM assertions and simulated matches
 android/src/    Android Activity and Canvas raycaster
 android/        Android manifest
