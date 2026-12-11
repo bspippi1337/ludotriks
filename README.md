@@ -8,6 +8,10 @@
 
 A turn-based dungeon race across three interconnected dimensions, inspired by Ludo, 3D chess, portal puzzles and 1990s raycasting. Native Android UI and a platform-independent Java engine. No accounts, no network permissions, no third-party runtime dependencies.
 
+## Learn by playing
+
+First launch starts nine interactive lessons on the real game board: walk, collect a seal, use a portal, blink through a wall, rig dice, face an audit, capture, forge and escape. Only lesson-relevant actions are enabled. Each completed scenario explains its consequences; replay or exit at any time through Menu. Training is independent of normal matches. Reopen it from Menu → Interactive training.
+
 ## The law of lawlessness
 
 - Two sides, three runners each. Escape two runners through your own exit on Paradox (floor 3).
