@@ -72,5 +72,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="android-v0.1.0-${GITHUB_RUN_NUMBER}"
-          gh release create "$TAG" build/ludotriks.apk build/ludotriks.apk.sha256 --target "$GITHUB_SHA" --title "LUDOTRIKS 0.1.0 / Android build ${GITHUB_RUN_NUMBER}" --notes "Native Android Java prototype. Two-player and solo. No network permissions. APK signature and SHA-256 checked in CI. Development signing unless a persistent keystore is configured."
+          TAG="android-v0.2.0-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" build/ludotriks.apk build/ludotriks.apk.sha256 --target "$GITHUB_SHA" --title "LUDOTRIKS 0.2.0 / Android build ${GITHUB_RUN_NUMBER}" --notes "Native Android Java game. Tap-to-walk, visual movement costs, automatic turns, contextual hints and optional 3D view. Two-player and solo. No network permissions. APK signature and SHA-256 checked in CI. Development signing unless a persistent keystore is configured."
