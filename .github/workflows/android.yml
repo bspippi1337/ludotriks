@@ -24,8 +24,8 @@ jobs:
           javac --release 8 -encoding UTF-8 -d build/test $(find core/src core/test -name '*.java')
           java -cp build/test com.blckswan.ludotriks.GameTest
       - uses: android-actions/setup-android@v3
-      - name: Install Android SDK components
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
       - name: Build APK without Gradle
         shell: bash
         run: |
