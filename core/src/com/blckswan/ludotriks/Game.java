@@ -68,7 +68,14 @@ public final class Game {
     public Action bot(){List<Action> a=legal();if(a.isEmpty())return null;Action best=a.get(0);double score=0;Side s=sides[turn];
         for(Action v:a){if(v.kind==Kind.END)continue;if(v.kind==Kind.LOAD){if(ap<=2&&s.heat==0&&score<0.4){score=.4;best=v;}continue;}
             Runner u=s.r[v.unit];int before=u.pos==null?distance(HOME[turn],0,turn)+2:distance(u.pos,u.seals,turn);int after=v.kind==Kind.FORGE?distance(u.pos,7,turn):distance(v.to,mask(v.to,u.seals),turn);
-            double val=before-after+(v.kind==Kind.DEPLOY?-.3:0)-(v.kind==Kind.BLINK?.45:0)-(v.kind==Kind.FORGE?.3:0)+(occupant(v.to)!=null?2:0);
+            Occupant target=occupant(v.to);
+            double val=before-after+(v.kind==Kind.DEPLOY?-1.65:0)-(v.kind==Kind.BLINK?.45:0)-(v.kind==Kind.FORGE?.3:0);
+            if(v.kind!=Kind.DEPLOY)val+=.12*Integer.bitCount(u.seals);
+            if(target!=null&&target.team!=turn)val+=2+.4*Integer.bitCount(sides[target.team].r[target.unit].seals);
+            if(after==0)val+=6; // finish a runner rather than waste a winning move
+            if(v.to!=null&&ap==1&&target==null&&after>0){
+                for(Runner enemy:sides[1-turn].r)if(enemy.pos!=null&&enemy.pos.z==v.to.z&&Math.abs(enemy.pos.x-v.to.x)+Math.abs(enemy.pos.y-v.to.y)==1)val-=.5;
+            }
             if(val>score){score=val;best=v;}
         }return best;}
 }
