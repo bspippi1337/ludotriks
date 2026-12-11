@@ -48,6 +48,21 @@ public final class GameTest {
             g.apply(g.bot());
         }}
         System.out.println("Checked "+routeChecks+" reachable destinations across simulated positions");
+        for(int lesson=0;lesson<Tutorial.COUNT;lesson++){
+            g=Tutorial.setup(lesson);
+            check(!Tutorial.done(lesson,g),"lesson not already complete "+lesson);
+            if(lesson==0||lesson==1||lesson==6||lesson==8){
+                java.util.List<Game.Action> route=Routes.reachable(g,0).get(Tutorial.target(lesson));
+                check(route!=null&&Tutorial.allowRoute(lesson,Tutorial.target(lesson)),"lesson route "+lesson);
+                for(Game.Action move:route){check(Tutorial.allow(lesson,move)&&g.legal().contains(move),"legal guided route");g.apply(move);}
+            }else{
+                Game.Action move=null;for(Game.Action candidate:g.legal())if(Tutorial.allow(lesson,candidate)){move=candidate;break;}
+                check(move!=null,"lesson has legal action "+lesson);g.apply(move);
+                if(lesson==5)Tutorial.finishAuditTurn(g);
+            }
+            check(Tutorial.done(lesson,g),"lesson completed "+lesson);
+            System.out.println("Tutorial PASS "+(lesson+1)+": "+Tutorial.TITLE[lesson]);
+        }
         int wins=0;for(int seed=0;seed<8;seed++){g=new Game(seed);for(int i=0;i<2000&&g.winner<0;i++){Game.Action move=g.bot();check(move!=null&&g.legal().contains(move),"AI legal");g.apply(move);check(g.ap>=0&&g.sides[0].mana>=0&&g.sides[1].mana>=0,"resource invariant");}if(g.winner>=0)wins++;}
         System.out.println("PASS: "+checks+" assertions; AI completed "+wins+"/8 games (balance diagnostic)");
     }
