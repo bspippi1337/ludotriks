@@ -11,7 +11,7 @@ import java.util.*;
 public final class MainActivity extends Activity {
     static final int BG=0xff090d17,PANEL=0xff151c2c,INK=0xffeff4ff,MUTED=0xffa4b0c7,GOLD=0xffffcb70,TEAL=0xff47e4d3,VIOLET=0xffbc93ff;
     static final int[] COLOR={0xffff5878,0xff55bfff};
-    Game game; int selected,level,angle; boolean solo=true,magic=false,busy=false,eye=false,guide=true;
+    Game game; int selected,level,angle,lesson=-1; boolean solo=true,magic=false,busy=false,eye=false,guide=true;
     final Handler handler=new Handler(Looper.getMainLooper());
     LinearLayout root,units,levels; TextView hud,objective,feed; Arena arena;
     Button end,portal,load,forge,blink,view,deploy,help;
@@ -22,7 +22,7 @@ public final class MainActivity extends Activity {
     void flex(LinearLayout row,Button b){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(46),1);p.setMargins(dp(2),0,dp(2),0);row.addView(b,p);}
     LinearLayout row(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.HORIZONTAL);return l;}
     LinearLayout col(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
-    @Override public void onCreate(Bundle b){super.onCreate(b);getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);game=new Game(System.nanoTime());layout();refresh();}
+    @Override public void onCreate(Bundle b){super.onCreate(b);getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);game=new Game(System.nanoTime());layout();if(!getPreferences(0).getBoolean("trainingSeen",false))startLesson(0);else refresh();}
     @Override public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);layout();refresh();}
     void layout(){
         boolean landscape=getResources().getConfiguration().orientation==Configuration.ORIENTATION_LANDSCAPE;
@@ -49,20 +49,33 @@ public final class MainActivity extends Activity {
         Button left=button("Look ◀",()->{eye=true;angle=(angle+3)%4;refresh();});flex(r,left);Button right=button("Look ▶",()->{eye=true;angle=(angle+1)%4;refresh();});flex(r,right);
         feed=text("",11,MUTED);feed.setMaxLines(2);bottom.addView(feed);
     }
-    void menu(){new AlertDialog.Builder(this).setTitle("LUDOTRIKS / 02").setItems(new String[]{"Continue","New solo game","New local 2-player game","How to play"},(d,n)->{if(n==1||n==2){new AlertDialog.Builder(this).setMessage("Start a new match? Current progress will be lost.").setPositiveButton("New match",(a,b)->{solo=n==1;reset();}).setNegativeButton("Cancel",null).show();}else if(n==3)rules();}).show();}
-    void reset(){handler.removeCallbacksAndMessages(null);busy=false;game=new Game(System.nanoTime());selected=0;level=0;angle=0;magic=false;guide=true;refresh();}
+    void menu(){new AlertDialog.Builder(this).setTitle("LUDOTRIKS / 02").setItems(new String[]{"Continue","New solo game","New local 2-player game","Interactive training","How to play"},(d,n)->{if(n==1||n==2){new AlertDialog.Builder(this).setMessage("Start a new match? Current progress will be lost.").setPositiveButton("New match",(a,b)->{solo=n==1;reset();}).setNegativeButton("Cancel",null).show();}else if(n==3){new AlertDialog.Builder(this).setTitle("Training").setMessage("Nine interactive lessons using the actual game rules. Training replaces the current match.").setPositiveButton("Start",(a,b)->startLesson(0)).setNegativeButton("Cancel",null).show();}else if(n==4)rules();}).show();}
+    void reset(){lesson=-1;handler.removeCallbacksAndMessages(null);busy=false;game=new Game(System.nanoTime());selected=0;level=0;angle=0;magic=false;guide=true;refresh();}
+    void startLesson(int n){
+        handler.removeCallbacksAndMessages(null);lesson=n;busy=false;solo=true;selected=0;angle=0;magic=false;eye=false;guide=true;
+        game=Tutorial.setup(n);follow();refresh();
+    }
+    boolean allowed(Game.Action a){return game.legal().contains(a)&&(lesson<0||Tutorial.allow(lesson,a));}
+    void finishLesson(){
+        if(lesson<0||busy||!Tutorial.done(lesson,game))return;
+        final int n=lesson;busy=true;refresh();
+        AlertDialog.Builder d=new AlertDialog.Builder(this).setTitle("Lesson "+(n+1)+" complete!").setMessage(Tutorial.SUCCESS[n]);
+        if(n+1<Tutorial.COUNT)d.setPositiveButton("Next lesson",(a,b)->startLesson(n+1));
+        else {getPreferences(0).edit().putBoolean("trainingSeen",true).apply();d.setPositiveButton("Play a real match",(a,b)->reset());}
+        d.setNegativeButton("Replay lesson",(a,b)->startLesson(n)).setNeutralButton("Exit training",(a,b)->{getPreferences(0).edit().putBoolean("trainingSeen",true).apply();reset();}).setCancelable(false).show();
+    }
     void rules(){new AlertDialog.Builder(this).setTitle("How to play").setMessage("1. Tap a numbered runner, then a numbered green tile. The number is its movement cost. Your die gives that many moves (AP). You can only use one runner each turn.\n\n2. Walk onto a gold diamond to collect its seal. Stand on a portal and tap Portal to jump floors. Collect all 3 seals, then reach your own EXIT on floor 3. Escape two runners to win.\n\n3. Blink jumps two squares, even through walls: 2 mana and 1 heat. Rig dice adds 2 AP: 1 mana and 2 heat. Forge the missing seal after collecting two: 2 mana and 2 heat. At 3 heat your next turn is limited to 2 AP, no rigging. Mana refills 1 per turn and seal, up to 4.\n\n4. Land on an opponent to send them back to base and end your moves. Your turn also ends when you escape or spend all AP. Tap End turn whenever you want. The star suggests a route; it never plays for you.").setPositiveButton("Play",null).show();}
     boolean human(){return game.winner<0&&(!solo||game.turn==0)&&!busy;}
     void follow(){Game.Runner u=game.sides[game.turn].r[selected];level=u.pos!=null?u.pos.z:0;}
-    void choose(int k){if(human()&&(game.active<0||game.active==k)&&!game.sides[game.turn].r[k].escaped){selected=k;magic=false;follow();refresh();}}
+    void choose(int k){if(human()&&(lesson<0||k==0)&&(game.active<0||game.active==k)&&!game.sides[game.turn].r[k].escaped){selected=k;magic=false;follow();refresh();}}
     void applyMove(Game.Action a){
         int t=game.turn;Game.Pos old=game.sides[t].r[selected].pos;game.apply(a);
         if(a.to!=null&&old!=null&&a.to.z==old.z){int dx=a.to.x-old.x,dy=a.to.y-old.y;for(int i=0;i<4;i++)if(Integer.signum(dx)==Game.DIR[i][0]&&Integer.signum(dy)==Game.DIR[i][1])angle=i;}
         if(t!=game.turn){selected=Routes.nextUnit(game);angle=0;}else if(game.active>=0)selected=game.active;magic=false;follow();
     }
-    void perform(Game.Action a){if(!human()||!game.legal().contains(a))return;int before=game.turn;applyMove(a);refresh();afterMove(before);}
-    void walk(List<Game.Action> moves){if(!human()||moves==null||moves.isEmpty())return;busy=true;magic=false;int before=game.turn;Iterator<Game.Action> it=moves.iterator();handler.post(new Runnable(){public void run(){if(game.turn!=before||game.winner>=0||!it.hasNext()){busy=false;refresh();afterMove(before);return;}Game.Action a=it.next();if(!game.legal().contains(a)){busy=false;refresh();afterMove(before);return;}applyMove(a);refresh();if(it.hasNext()&&game.ap>0&&game.winner<0)handler.postDelayed(this,125);else{busy=false;refresh();afterMove(before);}}});}
-    void afterMove(int before){if(game.winner>=0){new AlertDialog.Builder(this).setTitle(Game.TEAM[game.winner]+" wins!").setMessage("Two runners escaped all three dimensions.").setPositiveButton("Rematch",(d,n)->reset()).setNegativeButton("View board",null).show();return;}
+    void perform(Game.Action a){if(!human()||!allowed(a))return;int before=game.turn;applyMove(a);refresh();afterMove(before);}
+    void walk(List<Game.Action> moves){if(!human()||moves==null||moves.isEmpty()||(lesson>=0&&!Tutorial.allowRoute(lesson,moves.get(moves.size()-1).to)))return;busy=true;magic=false;int before=game.turn;Iterator<Game.Action> it=moves.iterator();handler.post(new Runnable(){public void run(){if(game.turn!=before||game.winner>=0||!it.hasNext()){busy=false;refresh();afterMove(before);return;}Game.Action a=it.next();if(!allowed(a)){busy=false;refresh();afterMove(before);return;}applyMove(a);refresh();if(it.hasNext()&&game.ap>0&&game.winner<0)handler.postDelayed(this,125);else{busy=false;refresh();afterMove(before);}}});}
+    void afterMove(int before){if(lesson>=0){if(lesson==5&&game.turn==1){Tutorial.finishAuditTurn(game);selected=0;follow();}refresh();finishLesson();return;}if(game.winner>=0){new AlertDialog.Builder(this).setTitle(Game.TEAM[game.winner]+" wins!").setMessage("Two runners escaped all three dimensions.").setPositiveButton("Rematch",(d,n)->reset()).setNegativeButton("View board",null).show();return;}
         if(solo&&game.turn==1){startBot();return;}
         if(game.turn==before&&game.ap==0){busy=true;refresh();handler.postDelayed(()->{if(game.winner<0&&game.turn==before&&game.ap==0){applyMove(new Game.Action(Game.Kind.END,-1,null));busy=false;refresh();if(solo&&game.turn==1)startBot();}else{busy=false;refresh();}},550);}
     }
@@ -71,9 +84,11 @@ public final class MainActivity extends Activity {
     void style(Button b,boolean enabled,int color){b.setEnabled(enabled);b.setBackgroundTintList(ColorStateList.valueOf(enabled?color:0xff202636));b.setTextColor(enabled?INK:0xff778196);}
     void refresh(){
         Game.Side s=game.sides[game.turn];Game.Runner u=s.r[selected];boolean can=human();List<Game.Action> legal=game.legal();
-        destinations=Routes.reachable(game,selected);suggestion=guide&&can&&!magic?Routes.hint(game,selected):null;
+        destinations=Routes.reachable(game,selected);
+        if(lesson>=0){Map<Game.Pos,List<Game.Action>> filtered=new LinkedHashMap<>();for(Map.Entry<Game.Pos,List<Game.Action>> e:destinations.entrySet())if(Tutorial.allowRoute(lesson,e.getKey()))filtered.put(e.getKey(),e.getValue());destinations=filtered;}
+        suggestion=lesson>=0?Tutorial.target(lesson):guide&&can&&!magic?Routes.hint(game,selected):null;
         hud.setText(game.winner>=0?Game.TEAM[game.winner]+" WINS":(solo?(game.turn==0?"YOUR TURN":"AI TURN"):Game.TEAM[game.turn]+" TURN")+"   ·   DIE "+game.roll+"   ·   "+game.ap+" MOVES\nMana "+s.mana+"/4   Heat "+s.heat+"/3   Escaped "+game.sides[0].escaped()+":"+game.sides[1].escaped()+(game.audit?"   AUDIT":""));
-        hud.setTextColor(COLOR[game.winner>=0?game.winner:game.turn]);
+        if(lesson>=0)hud.setText("TRAINING "+(lesson+1)+"/"+Tutorial.COUNT+" · "+Tutorial.TITLE[lesson]+"\nMoves "+game.ap+"  Mana "+s.mana+"/4  Heat "+s.heat+"/3"+(game.audit?"  AUDIT":""));hud.setTextColor(COLOR[game.winner>=0?game.winner:game.turn]);
         String hint;
         if(game.winner>=0)hint="Match over. Open Menu to play again.";
         else if(!can)hint=game.ap==0?"Turn complete…":solo&&game.turn==1?"Opponent is moving…":"Moving…";
@@ -84,16 +99,16 @@ public final class MainActivity extends Activity {
         else if(u.seals==7)hint="All seals collected! Reach your colored EXIT on floor 3.";
         else if((u.seals&(1<<u.pos.z))==0)hint="Collect this floor’s gold diamond. Tap a green tile.";
         else hint="Seal collected here. Find a portal to a missing floor.";
-        objective.setText(hint+"\nRunner "+(selected+1)+"   "+seals(u.seals)+(game.active>=0?"  ·  Locked this turn":""));
-        units.removeAllViews();for(int i=0;i<3;i++){final int k=i;Game.Runner v=s.r[i];Button b=button((i==selected?"● ":"")+(i+1)+" "+(v.escaped?"OUT":v.pos==null?"BASE":seals(v.seals)),()->choose(k));style(b,can&&(game.active<0||game.active==i)&&!v.escaped,i==selected?0xff45516c:0xff29354c);flex(units,b);}
-        levels.removeAllViews();for(int i=0;i<3;i++){final int k=i;Button b=button((level==i?"● ":"")+(i+1)+" "+Game.LEVEL[i],()->{level=k;refresh();});style(b,true,level==i?0xff365a61:0xff29354c);flex(levels,b);}
-        Game.Action p=Routes.portal(game,selected);portal.setText(p==null?"Portal":"Portal → "+(p.to.z+1));style(portal,can&&p!=null,0xff17665f);
-        style(deploy,can&&legal.contains(new Game.Action(Game.Kind.DEPLOY,selected,Game.HOME[game.turn])),0xff365a61);
-        boolean bl=false;for(Game.Action a:legal)if(a.unit==selected&&a.kind==Game.Kind.BLINK)bl=true;
+        if(lesson>=0)hint=Tutorial.done(lesson,game)?"Lesson complete!":Tutorial.INSTRUCTION[lesson];objective.setText(hint+"\nRunner "+(selected+1)+"   "+seals(u.seals)+(game.active>=0?"  ·  Locked this turn":""));
+        units.removeAllViews();for(int i=0;i<3;i++){final int k=i;Game.Runner v=s.r[i];Button b=button((i==selected?"● ":"")+(i+1)+" "+(v.escaped?"OUT":v.pos==null?"BASE":seals(v.seals)),()->choose(k));style(b,can&&(lesson<0||i==0)&&(game.active<0||game.active==i)&&!v.escaped,i==selected?0xff45516c:0xff29354c);flex(units,b);}
+        levels.removeAllViews();for(int i=0;i<3;i++){final int k=i;Button b=button((level==i?"● ":"")+(i+1)+" "+Game.LEVEL[i],()->{level=k;refresh();});style(b,lesson<0,level==i?0xff365a61:0xff29354c);flex(levels,b);}
+        Game.Action p=Routes.portal(game,selected);portal.setText(p==null?"Portal":"Portal → "+(p.to.z+1));style(portal,can&&p!=null&&allowed(p),0xff17665f);
+        style(deploy,can&&allowed(new Game.Action(Game.Kind.DEPLOY,selected,Game.HOME[game.turn])),0xff365a61);
+        boolean bl=false;for(Game.Action a:legal)if(a.unit==selected&&a.kind==Game.Kind.BLINK&&allowed(a))bl=true;
         blink.setText(magic?"Cancel blink":"Blink · 2M");style(blink,can&&bl,magic?0xff885bcc:0xff4e3976);
-        style(load,can&&legal.contains(new Game.Action(Game.Kind.LOAD,-1,null)),0xff65472c);load.setText("Rig dice +2");
-        style(forge,can&&legal.contains(new Game.Action(Game.Kind.FORGE,selected,null)),0xff65472c);forge.setText("Forge · 2M");
-        style(end,can,0xff405c91);end.setText("End turn");
+        style(load,can&&allowed(new Game.Action(Game.Kind.LOAD,-1,null)),0xff65472c);load.setText("Rig dice +2");
+        style(forge,can&&allowed(new Game.Action(Game.Kind.FORGE,selected,null)),0xff65472c);forge.setText("Forge · 2M");
+        style(end,can&&allowed(new Game.Action(Game.Kind.END,-1,null)),0xff405c91);end.setText("End turn");
         view.setText(eye?"Map view":"3D view");help.setText(guide?"Hint on":"Hint off");
         feed.setText(game.log.isEmpty()?"":game.log.peekFirst());arena.invalidate();
     }
@@ -111,14 +126,14 @@ public final class MainActivity extends Activity {
                 fill(c,walk?((x+y)%2==0?0xff26354a:0xff1d2a3d):0xff41485e,l+1,t+1,l+cell-1,t+cell-1);
                 if(!walk){fill(c,0xff626c82,l+2,t+2,l+cell-2,t+cell*.16f);continue;}
                 List<Game.Action> route=destinations.get(p);boolean reachable=human()&&!magic&&route!=null;boolean jump=false;
-                if(human()&&magic)for(Game.Action a:legal)if(a.unit==selected&&a.kind==Game.Kind.BLINK&&p.equals(a.to))jump=true;
+                if(human()&&magic)for(Game.Action a:legal)if(a.unit==selected&&a.kind==Game.Kind.BLINK&&p.equals(a.to)&&allowed(a))jump=true;
                 if(reachable||jump){fill(c,jump?0xff51377b:0xff195d54,l+2,t+2,l+cell-2,t+cell-2);circle(c,cx,cy,cell*.43f,jump?VIOLET:TEAL,true);}
                 Game.Pos g=Game.gate(p);if(g!=null){circle(c,cx,cy,cell*.32f,TEAL,true);center(c,"↗"+(g.z+1),cx,cy+cell*.11f,cell*.28f,TEAL);}
                 if(p.equals(Game.SEAL[level])){paint.setColor((runner.seals&(1<<level))==0?GOLD:0xff8a8061);Path d=new Path();d.moveTo(cx,cy-cell*.23f);d.lineTo(cx+cell*.23f,cy);d.lineTo(cx,cy+cell*.23f);d.lineTo(cx-cell*.23f,cy);d.close();c.drawPath(d,paint);}
                 for(int k=0;k<2;k++)if(p.equals(Game.HOME[k])||p.equals(Game.EXIT[k])){center(c,p.equals(Game.EXIT[k])?"EXIT":"BASE",cx,t+cell*.22f,cell*.22f,COLOR[k]);}
                 Game.Occupant o=game.occupant(p);if(o!=null){circle(c,cx,cy,cell*.27f,COLOR[o.team],false);center(c,""+(o.unit+1),cx,cy+cell*.11f,cell*.34f,BG);if(o.team==game.turn&&o.unit==selected)circle(c,cx,cy,cell*.38f,INK,true);}
                 if(reachable||jump){circle(c,l+cell*.78f,t+cell*.77f,cell*.15f,BG,false);center(c,jump?"1":""+route.size(),l+cell*.78f,t+cell*.83f,cell*.21f,INK);}
-                if(p.equals(suggestion)&&reachable)center(c,"★",l+cell*.21f,t+cell*.29f,cell*.27f,GOLD);
+                if(p.equals(suggestion)&&(reachable||jump))center(c,"★",l+cell*.21f,t+cell*.29f,cell*.27f,GOLD);
             }
         }
         void raycast(Canvas c,float w,float h){Game.Runner u=game.sides[game.turn].r[selected];fill(c,0xff10182c,0,0,w,h/2);fill(c,0xff242035,0,h/2,w,h);
@@ -136,7 +151,7 @@ public final class MainActivity extends Activity {
 
         @Override public boolean onTouchEvent(MotionEvent e){if(e.getAction()!=MotionEvent.ACTION_UP)return true;performClick();if(!human()||cell<=0)return true;int x=(int)Math.floor((e.getX()-ox)/cell),y=(int)Math.floor((e.getY()-oy)/cell);if(x<0||x>=7||y<0||y>=7)return true;Game.Pos p=Game.p(level,x,y);
             if(magic){for(Game.Action a:game.legal())if(a.unit==selected&&a.kind==Game.Kind.BLINK&&p.equals(a.to)){perform(a);return true;}return true;}
-            Game.Occupant o=game.occupant(p);if(o!=null&&o.team==game.turn){if(o.unit==selected){Game.Action gate=Routes.portal(game,selected);if(gate!=null){perform(gate);return true;}}choose(o.unit);return true;}
+            Game.Occupant o=game.occupant(p);if(o!=null&&o.team==game.turn){if(o.unit==selected){Game.Action gate=Routes.portal(game,selected);if(gate!=null&&allowed(gate)){perform(gate);return true;}}choose(o.unit);return true;}
             List<Game.Action> route=destinations.get(p);if(route!=null){walk(route);return true;}Game.Action gate=Routes.portal(game,selected);if(gate!=null&&p.equals(gate.to))perform(gate);return true;}
         @Override public boolean performClick(){super.performClick();return true;}
     }
