@@ -1,0 +1,75 @@
+name: Android APK
+on:
+  push:
+    branches: [main]
+    paths: ['core/**', 'android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: ludotriks-apk
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Test portable Java game engine
+        run: |
+          mkdir -p build/test
+          javac --release 8 -encoding UTF-8 -d build/test $(find core/src core/test -name '*.java')
+          java -cp build/test com.blckswan.ludotriks.GameTest
+      - name: Install Android SDK components
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Build APK without Gradle
+        shell: bash
+        run: |
+          set -euxo pipefail
+          BT="$ANDROID_HOME/build-tools/35.0.0"
+          JAR="$ANDROID_HOME/platforms/android-35/android.jar"
+          mkdir -p build/classes build/dex
+          "$BT/aapt2" link -o build/unsigned.apk --manifest android/AndroidManifest.xml -I "$JAR"
+          javac --release 8 -encoding UTF-8 -classpath "$JAR" -d build/classes $(find core/src android/src -name '*.java')
+          "$BT/d8" --release --lib "$JAR" --min-api 23 --output build/dex $(find build/classes -name '*.class')
+          zip -j build/unsigned.apk build/dex/classes.dex
+          "$BT/zipalign" -f 4 build/unsigned.apk build/aligned.apk
+      - name: Sign and verify
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.LUDOTRIKS_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.LUDOTRIKS_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.LUDOTRIKS_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.LUDOTRIKS_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          BT="$ANDROID_HOME/build-tools/35.0.0"
+          if [[ -n "$KEYSTORE_B64" ]]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > build/signing.jks
+          else
+            KEYSTORE_PASSWORD=android
+            KEY_ALIAS=androiddebugkey
+            KEY_PASSWORD=android
+            keytool -genkeypair -keystore build/signing.jks -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=LUDOTRIKS Debug,O=BLCKSWAN,C=NO"
+            echo "::warning::Ephemeral debug signing key; future builds may require uninstalling the previous APK."
+          fi
+          "$BT/apksigner" sign --ks build/signing.jks --ks-key-alias "$KEY_ALIAS" --ks-pass "pass:$KEYSTORE_PASSWORD" --key-pass "pass:$KEY_PASSWORD" --out build/ludotriks.apk build/aligned.apk
+          "$BT/apksigner" verify --verbose build/ludotriks.apk
+          "$BT/aapt2" dump badging build/ludotriks.apk
+          cd build
+          sha256sum ludotriks.apk > ludotriks.apk.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ludotriks-android
+          path: |
+            build/ludotriks.apk
+            build/ludotriks.apk.sha256
+      - name: Publish APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="android-v0.1.0-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" build/ludotriks.apk build/ludotriks.apk.sha256 --target "$GITHUB_SHA" --title "LUDOTRIKS 0.1.0 / Android build ${GITHUB_RUN_NUMBER}" --notes "Native Android Java prototype. Two-player and solo. No network permissions. APK signature and SHA-256 checked in CI. Development signing unless a persistent keystore is configured."
