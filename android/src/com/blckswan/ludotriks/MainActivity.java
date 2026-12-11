@@ -1,74 +1,124 @@
 package com.blckswan.ludotriks;
-
-import android.app.Activity;
-import android.app.AlertDialog;
-import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
+import android.app.*;
+import android.os.*;
+import android.content.res.Configuration;
+import android.content.res.ColorStateList;
 import android.graphics.*;
 import android.view.*;
 import android.widget.*;
-import android.content.res.ColorStateList;
 import java.util.*;
 
 public final class MainActivity extends Activity {
     static final int BG=0xff090d17,PANEL=0xff151c2c,INK=0xffeff4ff,MUTED=0xffa4b0c7,GOLD=0xffffcb70,TEAL=0xff47e4d3,VIOLET=0xffbc93ff;
     static final int[] COLOR={0xffff5878,0xff55bfff};
-    Game game; int selected,level,angle; boolean solo=true,magic=false,busy=false;
+    Game game; int selected,level,angle; boolean solo=true,magic=false,busy=false,eye=false,guide=true;
     final Handler handler=new Handler(Looper.getMainLooper());
-    LinearLayout root,actions,units,levels,toolbar; TextView hud,feed; Arena arena; Button end;
+    LinearLayout root,units,levels; TextView hud,objective,feed; Arena arena;
+    Button end,portal,load,forge,blink,view,deploy,help;
+    Map<Game.Pos,List<Game.Action>> destinations=Collections.emptyMap(); Game.Pos suggestion;
     int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
-    TextView text(String s,int size,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setPadding(dp(4),dp(4),dp(4),dp(4));return t;}
-    Button button(String s,Runnable f){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextColor(INK);b.setTextSize(12);b.setMinHeight(dp(44));b.setMinimumHeight(dp(44));b.setPadding(dp(7),0,dp(7),0);b.setBackgroundTintList(ColorStateList.valueOf(0xff29354c));b.setOnClickListener(v->f.run());return b;}
-    void flex(LinearLayout row,Button b){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(46),1);p.setMargins(dp(2),dp(2),dp(2),dp(2));row.addView(b,p);}
+    TextView text(String s,int size,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setPadding(dp(3),dp(2),dp(3),dp(2));return t;}
+    Button button(String s,Runnable f){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextColor(INK);b.setTextSize(12);b.setMinHeight(0);b.setMinimumHeight(0);b.setPadding(dp(3),0,dp(3),0);b.setBackgroundTintList(ColorStateList.valueOf(0xff29354c));b.setOnClickListener(v->f.run());return b;}
+    void flex(LinearLayout row,Button b){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(46),1);p.setMargins(dp(2),0,dp(2),0);row.addView(b,p);}
     LinearLayout row(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.HORIZONTAL);return l;}
-    @Override public void onCreate(Bundle b){super.onCreate(b);getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(BG);root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(12),dp(8),dp(12),dp(20));scroll.addView(root);setContentView(scroll);
-        TextView title=text("LUDOTRIKS  /  01",27,INK);title.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));root.addView(title);
-        root.addView(text("T H E  I L L E G A L  D I M E N S I O N",10,GOLD));
-        toolbar=row();root.addView(toolbar);flex(toolbar,button("NEW",()->reset()));flex(toolbar,button("SOLO / 2P",()->mode()));flex(toolbar,button("RULES",()->rules()));
-        hud=text("",15,INK);root.addView(hud);
-        units=row();root.addView(units);levels=row();root.addView(levels);
-        arena=new Arena();root.addView(arena,new LinearLayout.LayoutParams(-1,dp(390)));
-        LinearLayout controls=row();root.addView(controls);flex(controls,button("↶ LOOK",()->{angle=(angle+3)%4;arena.invalidate();}));flex(controls,button("LOOK ↷",()->{angle=(angle+1)%4;arena.invalidate();}));flex(controls,button("FOLLOW",()->{follow();refresh();}));
-        actions=new LinearLayout(this);actions.setOrientation(LinearLayout.VERTICAL);root.addView(actions);
-        end=button("END TURN",()->perform(new Game.Action(Game.Kind.END,-1,null)));root.addView(end);
-        feed=text("",12,MUTED);feed.setTypeface(Typeface.MONOSPACE);root.addView(feed);
-        reset();
+    LinearLayout col(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
+    @Override public void onCreate(Bundle b){super.onCreate(b);getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);game=new Game(System.nanoTime());layout();refresh();}
+    @Override public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);layout();refresh();}
+    void layout(){
+        boolean landscape=getResources().getConfiguration().orientation==Configuration.ORIENTATION_LANDSCAPE;
+        root=landscape?row():col();root.setPadding(dp(8),dp(4),dp(8),dp(4));root.setBackgroundColor(BG);setContentView(root);
+        LinearLayout panel=col(); LinearLayout board=col();
+        if(landscape){root.addView(board,new LinearLayout.LayoutParams(0,-1,1.1f));ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.addView(panel);root.addView(scroll,new LinearLayout.LayoutParams(0,-1,1));}
+        else{root.addView(panel,new LinearLayout.LayoutParams(-1,-2));root.addView(board,new LinearLayout.LayoutParams(-1,0,1));}
+        LinearLayout head=row();panel.addView(head);TextView title=text("LUDOTRIKS",23,INK);title.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));head.addView(title,new LinearLayout.LayoutParams(0,dp(44),1));Button menu=button("Menu",()->menu());head.addView(menu,new LinearLayout.LayoutParams(dp(66),dp(44)));
+        hud=text("",14,INK);panel.addView(hud);
+        objective=text("",13,GOLD);objective.setMinLines(2);panel.addView(objective);
+        units=row();panel.addView(units);
+        levels=row();board.addView(levels);
+        arena=new Arena();board.addView(arena,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout bottom=col();if(landscape)panel.addView(bottom);else root.addView(bottom);
+        LinearLayout r=row();bottom.addView(r);
+        deploy=button("Deploy",()->{if(!human())return;Game.Action a=new Game.Action(Game.Kind.DEPLOY,selected,Game.HOME[game.turn]);perform(a);});flex(r,deploy);
+        portal=button("Portal",()->{Game.Action a=Routes.portal(game,selected);if(a!=null)perform(a);});flex(r,portal);
+        blink=button("Blink",()->{if(human()){magic=!magic;follow();refresh();}});flex(r,blink);
+        r=row();bottom.addView(r);load=button("Rig dice",()->perform(new Game.Action(Game.Kind.LOAD,-1,null)));flex(r,load);
+        forge=button("Forge seal",()->perform(new Game.Action(Game.Kind.FORGE,selected,null)));flex(r,forge);
+        end=button("End turn",()->perform(new Game.Action(Game.Kind.END,-1,null)));flex(r,end);
+        r=row();bottom.addView(r);view=button("3D view",()->{eye=!eye;refresh();});flex(r,view);
+        help=button("Hint",()->{guide=!guide;refresh();});flex(r,help);
+        Button left=button("Look ◀",()->{eye=true;angle=(angle+3)%4;refresh();});flex(r,left);Button right=button("Look ▶",()->{eye=true;angle=(angle+1)%4;refresh();});flex(r,right);
+        feed=text("",11,MUTED);feed.setMaxLines(2);bottom.addView(feed);
     }
-    void reset(){handler.removeCallbacksAndMessages(null);busy=false;game=new Game(System.nanoTime());selected=0;level=0;angle=0;magic=false;refresh();}
-    void mode(){new AlertDialog.Builder(this).setTitle("Choose your opponent").setItems(new String[]{"Solo vs tactical AI","Local two players"},(d,n)->{solo=n==0;reset();}).show();}
-    void rules(){new AlertDialog.Builder(this).setTitle("The law of lawlessness").setMessage("Escape 2 of your 3 runners. Each must collect all three seals (gold diamonds) and reach your exit on floor 3.\n\nRoll 1–6 action points each turn; choose one runner and stick with it. One step, portal, deployment or forgery costs 1 AP. Tap highlighted squares or use action buttons.\n\nPortals are two-way and cost 1 AP. Blink exactly two squares, ignoring the intermediate wall: 2 mana, 1 heat. Forge the last seal after collecting two: 2 mana, 2 heat. Load dice once per turn: +2 AP, 1 mana, 2 heat. At 3+ heat the next turn is audited: max 2 AP, no loaded dice. Mana regenerates 1 per turn and per new seal (max 4).\n\nLand on an enemy to knock them into reserve and erase their seals; your turn's AP ends. Enemy home is protected. Escape also ends your AP. No friendly stacking. Deploy from reserve for 1 AP.").setPositiveButton("BREAK THE RULES",null).show();}
+    void menu(){new AlertDialog.Builder(this).setTitle("LUDOTRIKS / 02").setItems(new String[]{"Continue","New solo game","New local 2-player game","How to play"},(d,n)->{if(n==1||n==2){new AlertDialog.Builder(this).setMessage("Start a new match? Current progress will be lost.").setPositiveButton("New match",(a,b)->{solo=n==1;reset();}).setNegativeButton("Cancel",null).show();}else if(n==3)rules();}).show();}
+    void reset(){handler.removeCallbacksAndMessages(null);busy=false;game=new Game(System.nanoTime());selected=0;level=0;angle=0;magic=false;guide=true;refresh();}
+    void rules(){new AlertDialog.Builder(this).setTitle("How to play").setMessage("1. Tap a numbered runner, then a numbered green tile. The number is its movement cost. Your die gives that many moves (AP). You can only use one runner each turn.\n\n2. Walk onto a gold diamond to collect its seal. Stand on a portal and tap Portal to jump floors. Collect all 3 seals, then reach your own EXIT on floor 3. Escape two runners to win.\n\n3. Blink jumps two squares, even through walls: 2 mana and 1 heat. Rig dice adds 2 AP: 1 mana and 2 heat. Forge the missing seal after collecting two: 2 mana and 2 heat. At 3 heat your next turn is limited to 2 AP, no rigging. Mana refills 1 per turn and seal, up to 4.\n\n4. Land on an opponent to send them back to base and end your moves. Your turn also ends when you escape or spend all AP. Tap End turn whenever you want. The star suggests a route; it never plays for you.").setPositiveButton("Play",null).show();}
     boolean human(){return game.winner<0&&(!solo||game.turn==0)&&!busy;}
-    void follow(){Game.Runner u=game.sides[game.turn].r[selected];if(u.pos!=null)level=u.pos.z;else level=0;}
-    void perform(Game.Action a){if(!human()||!game.legal().contains(a))return;Game.Pos old=game.sides[game.turn].r[selected].pos;int t=game.turn;game.apply(a);if(a.to!=null&&old!=null&&a.to.z==old.z){int dx=a.to.x-old.x,dy=a.to.y-old.y;for(int i=0;i<4;i++)if(Integer.signum(dx)==Game.DIR[i][0]&&Integer.signum(dy)==Game.DIR[i][1])angle=i;}
-        if(t!=game.turn){selected=0;angle=0;}if(game.active>=0)selected=game.active;magic=false;follow();refresh();if(solo&&game.turn==1&&game.winner<0)startBot();}
-    void startBot(){busy=true;refresh();handler.postDelayed(new Runnable(){public void run(){if(game.winner>=0||game.turn!=1||!solo){busy=false;refresh();return;}Game.Action a=game.bot();if(a==null){busy=false;refresh();return;}game.apply(a);if(game.active>=0)selected=game.active;else selected=0;follow();refresh();if(game.turn==1&&game.winner<0)handler.postDelayed(this,280);else{busy=false;selected=0;follow();refresh();}}},450);}
-    void refresh(){Game.Side s=game.sides[game.turn];hud.setText(game.winner>=0?Game.TEAM[game.winner]+" WINS  /  DIMENSION BREACHED":Game.TEAM[game.turn]+"   ·   ROUND "+game.round+"   ·   DIE "+game.roll+"   ·   AP "+game.ap+"\nMANA "+s.mana+"/4   ·   HEAT "+s.heat+(game.audit?"   ·   AUDIT":"")+"   ·   ESCAPED "+game.sides[0].escaped()+":"+game.sides[1].escaped()+(busy?"   ·   AI":""));hud.setTextColor(COLOR[game.winner>=0?game.winner:game.turn]);
-        units.removeAllViews();for(int i=0;i<3;i++){final int k=i;Game.Runner u=s.r[i];Button b=button((selected==i?"▶ ":"")+"#"+(i+1)+" "+(u.escaped?"OUT":u.pos==null?"BASE":"◆"+Integer.bitCount(u.seals)),()->{if(human()&&(game.active<0||game.active==k)){selected=k;magic=false;follow();refresh();}});b.setEnabled(human()&&(game.active<0||game.active==i)&&!u.escaped);if(selected==i)b.setBackgroundTintList(ColorStateList.valueOf(0xff435475));flex(units,b);}
-        levels.removeAllViews();for(int i=0;i<3;i++){final int k=i;Button b=button((level==i?"● ":"")+(i+1)+" "+Game.LEVEL[i],()->{level=k;arena.invalidate();refresh();});if(level==i)b.setBackgroundTintList(ColorStateList.valueOf(0xff364e58));flex(levels,b);}
-        actions.removeAllViews();List<Game.Action> list=game.legal();LinearLayout tricks=row();actions.addView(tricks);
-        Button load=button("LOAD +2 AP",()->perform(new Game.Action(Game.Kind.LOAD,-1,null)));load.setEnabled(human()&&list.contains(new Game.Action(Game.Kind.LOAD,-1,null)));flex(tricks,load);
-        Button forge=button("FORGE SEAL",()->perform(new Game.Action(Game.Kind.FORGE,selected,null)));forge.setEnabled(human()&&list.contains(new Game.Action(Game.Kind.FORGE,selected,null)));flex(tricks,forge);
-        Button blink=button(magic?"BLINK ON":"BLINK",()->{magic=!magic;arena.invalidate();refresh();});boolean canBlink=false;for(Game.Action a:list)if(a.kind==Game.Kind.BLINK&&a.unit==selected)canBlink=true;blink.setEnabled(human()&&canBlink);if(magic)blink.setBackgroundTintList(ColorStateList.valueOf(0xff634b91));flex(tricks,blink);
-        LinearLayout r=null;int n=0;for(Game.Action a:list){if(a.unit!=selected||a.kind==Game.Kind.FORGE||a.kind==Game.Kind.BLINK&&!magic)continue;if(a.kind==Game.Kind.STEP&&magic)continue;if(n++%2==0){r=row();actions.addView(r);}Button b=button(a.kind+" "+a.to,()->perform(a));b.setEnabled(human());flex(r,b);}
-        end.setEnabled(human());StringBuilder f=new StringBuilder("TRANSMISSION LOG\n");int count=0;for(String l:game.log){f.append("› ").append(l).append('\n');if(++count==5)break;}feed.setText(f);arena.invalidate();
+    void follow(){Game.Runner u=game.sides[game.turn].r[selected];level=u.pos!=null?u.pos.z:0;}
+    void choose(int k){if(human()&&(game.active<0||game.active==k)&&!game.sides[game.turn].r[k].escaped){selected=k;magic=false;follow();refresh();}}
+    void applyMove(Game.Action a){
+        int t=game.turn;Game.Pos old=game.sides[t].r[selected].pos;game.apply(a);
+        if(a.to!=null&&old!=null&&a.to.z==old.z){int dx=a.to.x-old.x,dy=a.to.y-old.y;for(int i=0;i<4;i++)if(Integer.signum(dx)==Game.DIR[i][0]&&Integer.signum(dy)==Game.DIR[i][1])angle=i;}
+        if(t!=game.turn){selected=Routes.nextUnit(game);angle=0;}else if(game.active>=0)selected=game.active;magic=false;follow();
+    }
+    void perform(Game.Action a){if(!human()||!game.legal().contains(a))return;int before=game.turn;applyMove(a);refresh();afterMove(before);}
+    void walk(List<Game.Action> moves){if(!human()||moves==null||moves.isEmpty())return;busy=true;magic=false;int before=game.turn;Iterator<Game.Action> it=moves.iterator();handler.post(new Runnable(){public void run(){if(game.turn!=before||game.winner>=0||!it.hasNext()){busy=false;refresh();afterMove(before);return;}Game.Action a=it.next();if(!game.legal().contains(a)){busy=false;refresh();afterMove(before);return;}applyMove(a);refresh();if(it.hasNext()&&game.ap>0&&game.winner<0)handler.postDelayed(this,125);else{busy=false;refresh();afterMove(before);}}});}
+    void afterMove(int before){if(game.winner>=0){new AlertDialog.Builder(this).setTitle(Game.TEAM[game.winner]+" wins!").setMessage("Two runners escaped all three dimensions.").setPositiveButton("Rematch",(d,n)->reset()).setNegativeButton("View board",null).show();return;}
+        if(solo&&game.turn==1){startBot();return;}
+        if(game.turn==before&&game.ap==0){busy=true;refresh();handler.postDelayed(()->{if(game.winner<0&&game.turn==before&&game.ap==0){applyMove(new Game.Action(Game.Kind.END,-1,null));busy=false;refresh();if(solo&&game.turn==1)startBot();}else{busy=false;refresh();}},550);}
+    }
+    void startBot(){busy=true;refresh();handler.postDelayed(new Runnable(){public void run(){if(game.winner>=0||game.turn!=1||!solo){busy=false;refresh();return;}Game.Action a=game.bot();if(a==null){busy=false;refresh();return;}if(a.unit>=0)selected=a.unit;applyMove(a);refresh();if(game.turn==1&&game.winner<0)handler.postDelayed(this,220);else{busy=false;selected=Routes.nextUnit(game);follow();refresh();if(game.winner>=0)afterMove(1);}}},350);}
+    String seals(int m){StringBuilder b=new StringBuilder();for(int i=0;i<3;i++){if(i>0)b.append(" ");b.append((m&(1<<i))!=0?"◆":"◇");}return b.toString();}
+    void style(Button b,boolean enabled,int color){b.setEnabled(enabled);b.setBackgroundTintList(ColorStateList.valueOf(enabled?color:0xff202636));b.setTextColor(enabled?INK:0xff778196);}
+    void refresh(){
+        Game.Side s=game.sides[game.turn];Game.Runner u=s.r[selected];boolean can=human();List<Game.Action> legal=game.legal();
+        destinations=Routes.reachable(game,selected);suggestion=guide&&can&&!magic?Routes.hint(game,selected):null;
+        hud.setText(game.winner>=0?Game.TEAM[game.winner]+" WINS":(solo?(game.turn==0?"YOUR TURN":"AI TURN"):Game.TEAM[game.turn]+" TURN")+"   ·   DIE "+game.roll+"   ·   "+game.ap+" MOVES\nMana "+s.mana+"/4   Heat "+s.heat+"/3   Escaped "+game.sides[0].escaped()+":"+game.sides[1].escaped()+(game.audit?"   AUDIT":""));
+        hud.setTextColor(COLOR[game.winner>=0?game.winner:game.turn]);
+        String hint;
+        if(game.winner>=0)hint="Match over. Open Menu to play again.";
+        else if(!can)hint=game.ap==0?"Turn complete…":solo&&game.turn==1?"Opponent is moving…":"Moving…";
+        else if(u.escaped)hint="Choose another runner.";
+        else if(u.pos==null)hint=destinations.isEmpty()?"Base blocked. Choose a runner on the board.":"Tap Deploy to bring this runner onto the board.";
+        else if(magic)hint="Tap a purple tile to blink through walls (2 mana).";
+        else if(Routes.portal(game,selected)!=null&&suggestion==null)hint="Tap Portal to jump to the next dimension.";
+        else if(u.seals==7)hint="All seals collected! Reach your colored EXIT on floor 3.";
+        else if((u.seals&(1<<u.pos.z))==0)hint="Collect this floor’s gold diamond. Tap a green tile.";
+        else hint="Seal collected here. Find a portal to a missing floor.";
+        objective.setText(hint+"\nRunner "+(selected+1)+"   "+seals(u.seals)+(game.active>=0?"  ·  Locked this turn":""));
+        units.removeAllViews();for(int i=0;i<3;i++){final int k=i;Game.Runner v=s.r[i];Button b=button((i==selected?"● ":"")+(i+1)+" "+(v.escaped?"OUT":v.pos==null?"BASE":seals(v.seals)),()->choose(k));style(b,can&&(game.active<0||game.active==i)&&!v.escaped,i==selected?0xff45516c:0xff29354c);flex(units,b);}
+        levels.removeAllViews();for(int i=0;i<3;i++){final int k=i;Button b=button((level==i?"● ":"")+(i+1)+" "+Game.LEVEL[i],()->{level=k;refresh();});style(b,true,level==i?0xff365a61:0xff29354c);flex(levels,b);}
+        Game.Action p=Routes.portal(game,selected);portal.setText(p==null?"Portal":"Portal → "+(p.to.z+1));style(portal,can&&p!=null,0xff17665f);
+        style(deploy,can&&legal.contains(new Game.Action(Game.Kind.DEPLOY,selected,Game.HOME[game.turn])),0xff365a61);
+        boolean bl=false;for(Game.Action a:legal)if(a.unit==selected&&a.kind==Game.Kind.BLINK)bl=true;
+        blink.setText(magic?"Cancel blink":"Blink · 2M");style(blink,can&&bl,magic?0xff885bcc:0xff4e3976);
+        style(load,can&&legal.contains(new Game.Action(Game.Kind.LOAD,-1,null)),0xff65472c);load.setText("Rig dice +2");
+        style(forge,can&&legal.contains(new Game.Action(Game.Kind.FORGE,selected,null)),0xff65472c);forge.setText("Forge · 2M");
+        style(end,can,0xff405c91);end.setText("End turn");
+        view.setText(eye?"Map view":"3D view");help.setText(guide?"Hint on":"Hint off");
+        feed.setText(game.log.isEmpty()?"":game.log.peekFirst());arena.invalidate();
     }
     final class Arena extends View {
-        final Paint paint=new Paint(3);float ox,oy,cell;Arena(){super(MainActivity.this);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
+        final Paint paint=new Paint(3);float ox,oy,cell;Arena(){super(MainActivity.this);setLayerType(View.LAYER_TYPE_SOFTWARE,null);setContentDescription("Tactical map. Green numbered tiles are reachable. Select a tile to move.");}
         void fill(Canvas c,int color,float l,float t,float r,float b){paint.setStyle(Paint.Style.FILL);paint.setColor(color);c.drawRect(l,t,r,b,paint);}
         void label(Canvas c,String s,float x,float y,float size,int color){paint.setColor(color);paint.setTypeface(Typeface.MONOSPACE);paint.setTextSize(size);paint.setStyle(Paint.Style.FILL);c.drawText(s,x,y,paint);}
         void circle(Canvas c,float x,float y,float r,int color,boolean outline){paint.setColor(color);paint.setStyle(outline?Paint.Style.STROKE:Paint.Style.FILL);paint.setStrokeWidth(dp(2));c.drawCircle(x,y,r,paint);paint.setStyle(Paint.Style.FILL);}
-        @Override protected void onDraw(Canvas c){super.onDraw(c);if(game==null)return;float w=getWidth(),h=getHeight(),top=h*.35f;fill(c,PANEL,0,0,w,h);raycast(c,w,top);
-            cell=Math.min((h-top-dp(24))/7f,(w-dp(20))/7f);ox=(w-cell*7)/2;oy=top+dp(20);
-            label(c,"TACTICAL GRID / "+Game.LEVEL[level],dp(8),top+dp(14),dp(11),GOLD);
-            List<Game.Action> allowed=game.legal();
-            for(int y=0;y<7;y++)for(int x=0;x<7;x++){Game.Pos p=Game.p(level,x,y);float l=ox+x*cell,t=oy+y*cell,cx=l+cell/2,cy=t+cell/2;boolean walk=Game.open(p);fill(c,walk?((x+y)%2==0?0xff242e43:0xff1b2538):0xff41485e,l+1,t+1,l+cell-1,t+cell-1);
-                if(!walk){fill(c,0xff626c82,l+2,t+2,l+cell-2,t+cell*.17f);continue;}
-                if(Game.gate(p)!=null){circle(c,cx,cy,cell*.34f,TEAL,true);circle(c,cx,cy,cell*.23f,VIOLET,true);}
-                if(p.equals(Game.SEAL[level])){paint.setColor(GOLD);Path d=new Path();d.moveTo(cx,cy-cell*.27f);d.lineTo(cx+cell*.27f,cy);d.lineTo(cx,cy+cell*.27f);d.lineTo(cx-cell*.27f,cy);d.close();c.drawPath(d,paint);}
-                for(int k=0;k<2;k++){if(p.equals(Game.HOME[k])||p.equals(Game.EXIT[k]))label(c,p.equals(Game.EXIT[k])?"EXIT":"BASE",l+3,t+dp(11),cell*.21f,COLOR[k]);}
-                for(Game.Action a:allowed)if(human()&&a.unit==selected&&p.equals(a.to)&&(magic?a.kind==Game.Kind.BLINK:a.kind!=Game.Kind.BLINK)){circle(c,cx,cy,cell*.42f,magic?VIOLET:TEAL,true);break;}
-                Game.Occupant o=game.occupant(p);if(o!=null){circle(c,cx,cy,cell*.28f,COLOR[o.team],false);label(c,""+(o.unit+1),cx-cell*.12f,cy+cell*.13f,cell*.37f,BG);if(o.team==game.turn&&o.unit==selected)circle(c,cx,cy,cell*.37f,INK,true);}
+        void center(Canvas c,String s,float x,float y,float size,int color){paint.setTypeface(Typeface.MONOSPACE);paint.setTextSize(size);label(c,s,x-paint.measureText(s)/2,y,size,color);}
+        @Override protected void onDraw(Canvas c){super.onDraw(c);if(game==null)return;float w=getWidth(),h=getHeight(),top=eye?h*.32f:0;fill(c,PANEL,0,0,w,h);if(eye){c.save();c.clipRect(0,0,w,top);raycast(c,w,top);c.restore();}
+            cell=Math.min((h-top-dp(25))/7f,(w-dp(8))/7f);if(cell<=0)return;ox=(w-cell*7)/2;oy=top+(h-top-cell*7)/2;
+            center(c,Game.LEVEL[level]+"  /  "+(level+1)+" OF 3",w/2,oy-dp(5),dp(10),MUTED);
+            List<Game.Action> legal=game.legal();Game.Runner runner=game.sides[game.turn].r[selected];
+            for(int y=0;y<7;y++)for(int x=0;x<7;x++){Game.Pos p=Game.p(level,x,y);float l=ox+x*cell,t=oy+y*cell,cx=l+cell/2,cy=t+cell/2;boolean walk=Game.open(p);
+                fill(c,walk?((x+y)%2==0?0xff26354a:0xff1d2a3d):0xff41485e,l+1,t+1,l+cell-1,t+cell-1);
+                if(!walk){fill(c,0xff626c82,l+2,t+2,l+cell-2,t+cell*.16f);continue;}
+                List<Game.Action> route=destinations.get(p);boolean reachable=human()&&!magic&&route!=null;boolean jump=false;
+                if(human()&&magic)for(Game.Action a:legal)if(a.unit==selected&&a.kind==Game.Kind.BLINK&&p.equals(a.to))jump=true;
+                if(reachable||jump){fill(c,jump?0xff51377b:0xff195d54,l+2,t+2,l+cell-2,t+cell-2);circle(c,cx,cy,cell*.43f,jump?VIOLET:TEAL,true);}
+                Game.Pos g=Game.gate(p);if(g!=null){circle(c,cx,cy,cell*.32f,TEAL,true);center(c,"↗"+(g.z+1),cx,cy+cell*.11f,cell*.28f,TEAL);}
+                if(p.equals(Game.SEAL[level])){paint.setColor((runner.seals&(1<<level))==0?GOLD:0xff8a8061);Path d=new Path();d.moveTo(cx,cy-cell*.23f);d.lineTo(cx+cell*.23f,cy);d.lineTo(cx,cy+cell*.23f);d.lineTo(cx-cell*.23f,cy);d.close();c.drawPath(d,paint);}
+                for(int k=0;k<2;k++)if(p.equals(Game.HOME[k])||p.equals(Game.EXIT[k])){center(c,p.equals(Game.EXIT[k])?"EXIT":"BASE",cx,t+cell*.22f,cell*.22f,COLOR[k]);}
+                Game.Occupant o=game.occupant(p);if(o!=null){circle(c,cx,cy,cell*.27f,COLOR[o.team],false);center(c,""+(o.unit+1),cx,cy+cell*.11f,cell*.34f,BG);if(o.team==game.turn&&o.unit==selected)circle(c,cx,cy,cell*.38f,INK,true);}
+                if(reachable||jump){circle(c,l+cell*.78f,t+cell*.77f,cell*.15f,BG,false);center(c,jump?"1":""+route.size(),l+cell*.78f,t+cell*.83f,cell*.21f,INK);}
+                if(p.equals(suggestion)&&reachable)center(c,"★",l+cell*.21f,t+cell*.29f,cell*.27f,GOLD);
             }
         }
         void raycast(Canvas c,float w,float h){Game.Runner u=game.sides[game.turn].r[selected];fill(c,0xff10182c,0,0,w,h/2);fill(c,0xff242035,0,h/2,w,h);
@@ -83,6 +133,11 @@ public final class MainActivity extends Activity {
             fill(c,0x88000000,0,0,w,dp(21));label(c,"EYE / "+Game.LEVEL[u.pos.z]+" / "+new String[]{"E","S","W","N"}[angle],dp(7),dp(15),dp(11),INK);
             fill(c,INK,w/2-4,h/2,w/2+4,h/2+1);fill(c,INK,w/2,h/2-4,w/2+1,h/2+4);
         }
-        @Override public boolean onTouchEvent(android.view.MotionEvent e){if(e.getAction()!=MotionEvent.ACTION_UP)return true;if(!human())return true;int x=(int)Math.floor((e.getX()-ox)/cell),y=(int)Math.floor((e.getY()-oy)/cell);if(x<0||x>=7||y<0||y>=7)return true;Game.Pos p=Game.p(level,x,y);Game.Occupant o=game.occupant(p);if(o!=null&&o.team==game.turn&&(game.active<0||game.active==o.unit)){selected=o.unit;magic=false;refresh();return true;}for(Game.Action a:game.legal())if(a.unit==selected&&p.equals(a.to)&&(magic?a.kind==Game.Kind.BLINK:a.kind!=Game.Kind.BLINK)){perform(a);break;}return true;}
+
+        @Override public boolean onTouchEvent(MotionEvent e){if(e.getAction()!=MotionEvent.ACTION_UP)return true;performClick();if(!human()||cell<=0)return true;int x=(int)Math.floor((e.getX()-ox)/cell),y=(int)Math.floor((e.getY()-oy)/cell);if(x<0||x>=7||y<0||y>=7)return true;Game.Pos p=Game.p(level,x,y);
+            if(magic){for(Game.Action a:game.legal())if(a.unit==selected&&a.kind==Game.Kind.BLINK&&p.equals(a.to)){perform(a);return true;}return true;}
+            Game.Occupant o=game.occupant(p);if(o!=null&&o.team==game.turn){if(o.unit==selected){Game.Action gate=Routes.portal(game,selected);if(gate!=null){perform(gate);return true;}}choose(o.unit);return true;}
+            List<Game.Action> route=destinations.get(p);if(route!=null){walk(route);return true;}Game.Action gate=Routes.portal(game,selected);if(gate!=null&&p.equals(gate.to))perform(gate);return true;}
+        @Override public boolean performClick(){super.performClick();return true;}
     }
 }
